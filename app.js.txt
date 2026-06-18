@@ -1,0 +1,396 @@
+// ====================================
+// ไฟล์: app.js
+// โค้ดหลักจัดการข้อมูลและ UI
+// ====================================
+
+console.log('🚀 กำลังเริ่มต้น Safety Info Hub...');
+
+// ตัวแปรเก็บข้อมูล
+let organizationData = {};
+let categories = [];
+let articles = [];
+let stats = {};
+
+// DOM Elements
+const elements = {
+    // Organization
+    orgName: document.getElementById('orgName'),
+    orgDescription: document.getElementById('orgDescription'),
+    footerDescription: document.getElementById('footerDescription'),
+    footerContact: document.getElementById('footerContact'),
+    
+    // Stats
+    posterCount: document.getElementById('posterCount'),
+    videoCount: document.getElementById('videoCount'),
+    newsCount: document.getElementById('newsCount'),
+    courseCount: document.getElementById('courseCount'),
+    
+    // Categories & Articles
+    categoryGrid: document.getElementById('categoryGrid'),
+    articleList: document.getElementById('articleList'),
+    
+    // Search
+    searchInput: document.getElementById('searchInput'),
+    searchBtn: document.getElementById('searchBtn'),
+    
+    // Loading
+    loading: document.getElementById('loading')
+};
+
+// ====================================
+// ฟังก์ชันโหลดข้อมูลองค์กร
+// ====================================
+async function loadOrganization() {
+    try {
+        console.log('📦 กำลังโหลดข้อมูลองค์กร...');
+        
+        const { data, error } = await supabaseClient
+            .from('organization')
+            .select('*')
+            .single();
+        
+        if (error) throw error;
+        
+        if (data) {
+            organizationData = data;
+            updateOrganizationUI(data);
+            console.log('✅ โหลดข้อมูลองค์กรสำเร็จ:', data.name);
+        }
+    } catch (error) {
+        console.error('❌ Error loading organization:', error.message);
+    }
+}
+
+// อัพเดท UI ด้วยข้อมูลองค์กร
+function updateOrganizationUI(org) {
+    if (elements.orgName && org.name) {
+        elements.orgName.textContent = org.name;
+    }
+    
+    if (elements.orgDescription && org.description) {
+        elements.orgDescription.textContent = org.description;
+    }
+    
+    if (elements.footerDescription && org.description) {
+        elements.footerDescription.textContent = org.description;
+    }
+    
+    if (elements.footerContact) {
+        elements.footerContact.innerHTML = `
+            <li>📧 ${org.email || 'ไม่ระบุ'}</li>
+            <li>📱 ${org.phone || 'ไม่ระบุ'}</li>
+            <li>📍 ${org.address || 'ไม่ระบุ'}</li>
+        `;
+    }
+}
+
+// ====================================
+// ฟังก์ชันโหลดสถิติ
+// ====================================
+async function loadStats() {
+    try {
+        console.log('📊 กำลังโหลดสถิติ...');
+        
+        const { data, error } = await supabaseClient
+            .from('stats')
+            .select('*')
+            .single();
+        
+        if (error) throw error;
+        
+        if (data) {
+            stats = data;
+            updateStatsUI(data);
+            console.log('✅ โหลดสถิติสำเร็จ');
+        }
+    } catch (error) {
+        console.error('❌ Error loading stats:', error.message);
+    }
+}
+
+// อัพเดท UI สถิติ
+function updateStatsUI(statsData) {
+    if (elements.posterCount) elements.posterCount.textContent = statsData.poster_count;
+    if (elements.videoCount) elements.videoCount.textContent = statsData.video_count;
+    if (elements.newsCount) elements.newsCount.textContent = statsData.news_count;
+    if (elements.courseCount) elements.courseCount.textContent = statsData.course_count;
+}
+
+// ====================================
+// ฟังก์ชันโหลดหมวดหมู่
+// ====================================
+async function loadCategories() {
+    try {
+        console.log('📚 กำลังโหลดหมวดหมู่...');
+        
+        const { data, error } = await supabaseClient
+            .from('categories')
+            .select('*')
+            .eq('is_active', true)
+            .order('display_order', { ascending: true });
+        
+        if (error) throw error;
+        
+        if (data) {
+            categories = data;
+            renderCategories(data);
+            console.log(`✅ โหลดหมวดหมู่สำเร็จ: ${data.length} หมวด`);
+        }
+    } catch (error) {
+        console.error('❌ Error loading categories:', error.message);
+    }
+}
+
+// แสดงผลหมวดหมู่
+function renderCategories(categoriesData) {
+    if (!elements.categoryGrid) return;
+    
+    elements.categoryGrid.innerHTML = '';
+    
+    categoriesData.forEach(category => {
+        const card = document.createElement('div');
+        card.className = 'category-card';
+        card.innerHTML = `
+            <span class="category-badge">${category.badge || ''}</span>
+            <span class="category-icon">${category.icon}</span>
+            <h3>${category.title}</h3>
+            <p>${category.description || ''}</p>
+        `;
+        
+        card.addEventListener('click', () => filterByCategory(category.id));
+        elements.categoryGrid.appendChild(card);
+    });
+}
+
+// ====================================
+// ฟังก์ชันโหลดบทความ
+// ====================================
+async function loadArticles(categoryId = null) {
+    try {
+        console.log('📰 กำลังโหลดบทความ...');
+        
+        if (elements.loading) {
+            elements.loading.style.display = 'block';
+        }
+        
+        let query = supabaseClient
+            .from('articles')
+            .select(`
+                *,
+                categories (
+                    id,
+                    title,
+                    icon
+                )
+            `)
+            .eq('is_published', true)
+            .order('published_date', { ascending: false })
+            .limit(20);
+        
+        if (categoryId) {
+            query = query.eq('category_id', categoryId);
+        }
+        
+        const { data, error } = await query;
+        
+        if (error) throw error;
+        
+        if (elements.loading) {
+            elements.loading.style.display = 'none';
+        }
+        
+        if (data) {
+            articles = data;
+            renderArticles(data);
+            console.log(`✅ โหลดบทความสำเร็จ: ${data.length} บทความ`);
+        }
+    } catch (error) {
+        console.error('❌ Error loading articles:', error.message);
+        
+        if (elements.loading) {
+            elements.loading.style.display = 'none';
+        }
+    }
+}
+
+// แสดงผลบทความ
+function renderArticles(articlesData) {
+    if (!elements.articleList) return;
+    
+    elements.articleList.innerHTML = '';
+    
+    if (articlesData.length === 0) {
+        elements.articleList.innerHTML = '<p style="text-align: center; color: #64748b; padding: 2rem;">ไม่พบบทความ</p>';
+        return;
+    }
+    
+    articlesData.forEach(article => {
+        const item = document.createElement('div');
+        item.className = 'article-item';
+        
+        const categoryTitle = article.categories?.title || 'ไม่ระบุหมวดหมู่';
+        const categoryIcon = article.categories?.icon || '📄';
+        
+        item.innerHTML = `
+            <div class="article-meta">
+                <span>📅 ${formatDate(article.published_date)}</span>
+                <span>✍️ ${article.author || 'Admin'}</span>
+                <span>${categoryIcon} ${categoryTitle}</span>
+                ${article.view_count ? `<span>👁️ ${article.view_count}</span>` : ''}
+            </div>
+            <h3>${article.title}</h3>
+            <p>${article.excerpt || ''}</p>
+        `;
+        
+        item.addEventListener('click', () => showArticleDetail(article));
+        elements.articleList.appendChild(item);
+    });
+}
+
+// ====================================
+// ฟังก์ชันค้นหา
+// ====================================
+async function performSearch() {
+    const query = elements.searchInput.value.toLowerCase().trim();
+    
+    if (query === '') {
+        loadArticles();
+        return;
+    }
+    
+    try {
+        console.log('🔍 กำลังค้นหา:', query);
+        
+        if (elements.loading) {
+            elements.loading.style.display = 'block';
+        }
+        
+        const { data, error } = await supabaseClient
+            .from('articles')
+            .select(`
+                *,
+                categories (title, icon)
+            `)
+            .eq('is_published', true)
+            .or(`title.ilike.%${query}%,excerpt.ilike.%${query}%`)
+            .order('published_date', { ascending: false });
+        
+        if (error) throw error;
+        
+        if (elements.loading) {
+            elements.loading.style.display = 'none';
+        }
+        
+        renderArticles(data || []);
+        console.log(`✅ พบ ${data.length} ผลลัพธ์`);
+        
+        // Scroll ไปยังส่วนบทความ
+        document.querySelector('.articles').scrollIntoView({ behavior: 'smooth' });
+    } catch (error) {
+        console.error('❌ Error searching:', error.message);
+        
+        if (elements.loading) {
+            elements.loading.style.display = 'none';
+        }
+    }
+}
+
+// ====================================
+// ฟังก์ชันกรองตามหมวดหมู่
+// ====================================
+function filterByCategory(categoryId) {
+    console.log('🔽 กรองตามหมวดหมู่:', categoryId);
+    loadArticles(categoryId);
+    document.querySelector('.articles').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ====================================
+// ฟังก์ชันแสดงรายละเอียดบทความ
+// ====================================
+async function showArticleDetail(article) {
+    console.log('📖 เปิดบทความ:', article.title);
+    
+    // เพิ่ม view count
+    try {
+        await supabaseClient
+            .from('articles')
+            .update({ view_count: (article.view_count || 0) + 1 })
+            .eq('id', article.id);
+    } catch (error) {
+        console.error('Error updating view count:', error);
+    }
+    
+    // แสดงรายละเอียด
+    let message = `📖 ${article.title}\n\n`;
+    message += article.excerpt ? `${article.excerpt}\n\n` : '';
+    message += `📅 ${formatDate(article.published_date)}\n`;
+    message += `✍️ ${article.author || 'Admin'}\n`;
+    
+    if (article.file_url) {
+        message += `\n📥 ดาวน์โหลด: ${article.file_url}`;
+        if (confirm(message + '\n\nต้องการเปิดลิงก์ดาวน์โหลดใช่หรือไม่?')) {
+            window.open(article.file_url, '_blank');
+        }
+    } else {
+        alert(message + '\n\n💡 ฟีเจอร์แสดงเนื้อหาเต็มจะเปิดให้ใช้งานเร็วๆ นี้!');
+    }
+}
+
+// ====================================
+// ฟังก์ชันช่วยเหลือ
+// ====================================
+function formatDate(dateString) {
+    if (!dateString) return '-';
+    
+    const options = { 
+        year: 'numeric', 
+        month: 'long', 
+        day: 'numeric' 
+    };
+    
+    return new Date(dateString).toLocaleDateString('th-TH', options);
+}
+
+// ====================================
+// Event Listeners
+// ====================================
+if (elements.searchBtn) {
+    elements.searchBtn.addEventListener('click', performSearch);
+}
+
+if (elements.searchInput) {
+    elements.searchInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            performSearch();
+        }
+    });
+}
+
+// ====================================
+// เริ่มต้นแอป
+// ====================================
+async function initializeApp() {
+    console.log('🎬 กำลังเริ่มต้นแอปพลิเคชัน...');
+    
+    try {
+        await Promise.all([
+            loadOrganization(),
+            loadStats(),
+            loadCategories(),
+            loadArticles()
+        ]);
+        
+        console.log('🎉 โหลดข้อมูลทั้งหมดสำเร็จ!');
+    } catch (error) {
+        console.error('❌ เกิดข้อผิดพลาดในการเริ่มต้น:', error);
+    }
+}
+
+// เริ่มต้นเมื่อ DOM พร้อม
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeApp);
+} else {
+    initializeApp();
+}
+
+console.log('✅ app.js โหลดสำเร็จ');

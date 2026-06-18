@@ -1,0 +1,2 @@
+const SUPABASE_URL = 'https://ucdosvbkhgwljoxrokpj.supabase.co/rest/v1/';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjZG9zdmJraGd3bGpveHJva3BqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2OTUwMjgsImV4cCI6MjA5NzI3MTAyOH0.1menDooQ2CnHHm_b2uDowXkLgIj5h2lWeCFGpq6xhL0';
